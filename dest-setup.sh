@@ -695,27 +695,49 @@ log "Ввод собран, дальше всё автоматически."
 # ============================================================================
 hdr "3. Проверка DNS"
 
-EXT_IP4=$(curl -s4 --max-time 5 https://api.ipify.org 2>/dev/null || true)
-[[ -z "$EXT_IP4" ]] && EXT_IP4=$(curl -s4 --max-time 5 https://ifconfig.me 2>/dev/null || true)
-[[ -n "$EXT_IP4" ]] || { err "Не удалось определить внешний IPv4."; exit 1; }
-log "Внешний IPv4 сервера: $EXT_IP4"
+# Получаем все IPv4-адреса сервера
+mapfile -t LOCAL_IP4 < <(
+    ip -o -4 addr show scope global |
+    awk '{split($4,a,"/"); print a[1]}' |
+    sort -u
+)
 
+(( ${#LOCAL_IP4[@]} )) || {
+    err "Не найдены IPv4-адреса сервера."
+    exit 1
+}
+
+log "IPv4-адреса сервера: ${LOCAL_IP4[*]}"
+
+# Определяем внешний IPv6 (прежняя логика)
 EXT_IP6=$(curl -s6 --max-time 5 https://api64.ipify.org 2>/dev/null || true)
 [[ "$EXT_IP6" == *:* ]] || EXT_IP6=""
 [[ -n "$EXT_IP6" ]] && log "Внешний IPv6 сервера: $EXT_IP6"
 
-# grep -qxF по списку строк, а НЕ сравнение строк: при CNAME-цепочке
-# dig +short выдаёт несколько строк, и прямое сравнение ложно проваливается.
-mapfile -t A_RECORDS < <(dig +short A "$DOMAIN" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || true)
-(( ${#A_RECORDS[@]} )) || { err "A-запись для $DOMAIN не найдена."; exit 1; }
+# Получаем A-записи домена
+mapfile -t A_RECORDS < <(
+    dig +short A "$DOMAIN" |
+    grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || true
+)
+
+(( ${#A_RECORDS[@]} )) || {
+    err "A-запись для $DOMAIN не найдена."
+    exit 1
+}
+
 log "A-записи $DOMAIN: ${A_RECORDS[*]}"
 
-if printf '%s\n' "${A_RECORDS[@]}" | grep -qxF "$EXT_IP4"; then
-    log "A-запись совпадает с IP сервера."
-else
-    err "A-запись НЕ указывает на этот сервер ($EXT_IP4). Валидация LE провалится."
-    exit 1
-fi
+# Проверяем принадлежность каждого адреса серверу
+for addr in "${A_RECORDS[@]}"; do
+    if printf '%s\n' "${LOCAL_IP4[@]}" | grep -qxF "$addr"; then
+        log "A-запись $addr совпадает с IP сервера."
+    else
+        err "IP $addr не назначен этому серверу."
+        exit 1
+    fi
+done
+
+log "Проверка DNS успешно пройдена."
 
 # Если AAAA есть, но ведёт не сюда, Let's Encrypt предпочтёт IPv6
 # и валидация упадёт с невнятной ошибкой "Timeout during connect".
