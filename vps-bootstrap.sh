@@ -262,11 +262,16 @@ modprobe tcp_bbr 2>/dev/null || true
 echo tcp_bbr > /etc/modules-load.d/bbr.conf
 
 cat > /etc/sysctl.d/99-proxy.conf <<'EOF'
-# Minimal network tuning for Remnanode / Xray / VLESS REALITY
+# Network tuning for Remnanode / Xray / VLESS REALITY
+# 1–2 vCPU / 1–4 GB RAM
 
 ### Congestion control
 net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
+
+### Socket buffer limits
+net.core.rmem_max = 4194304
+net.core.wmem_max = 4194304
 
 ### PMTU black-hole recovery
 net.ipv4.tcp_mtu_probing = 1
@@ -289,6 +294,9 @@ net.ipv4.conf.default.send_redirects = 0
 
 ### Memory
 vm.swappiness = 10
+
+### Optional: A/B testing
+# net.ipv4.tcp_notsent_lowat = 131072
 EOF
 
 # SSH-порт исключаем из диапазона исходящих: иначе однажды его займёт
