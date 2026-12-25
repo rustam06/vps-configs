@@ -238,9 +238,9 @@ read -r -p "Настраиваем сервер как remnanode? [y/N]: " ans <
 if [[ "${ans,,}" =~ ^y ]]; then
     # Доступ к ноде только с IP панели. Идёт до limit-правил:
     # UFW применяет первое совпавшее правило.
-    ufw allow from 161.104.46.85 to any port 2222 proto tcp \
+    ufw allow from 87.232.90.47 to any port  proto tcp \
         comment 'Remnanode <- panel' >/dev/null
-    log "Открыт 2222/tcp для 161.104.46.85."
+    log "Открыт /tcp для 87.232.90.47."
 fi
 
 # `limit` = не больше 6 подключений за 30 сек с одного IP. Этого достаточно
